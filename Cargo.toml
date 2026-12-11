@@ -1,0 +1,25 @@
+[package]
+name = "misty-programmer"
+version = "0.0.1-pre-alpha"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Universal microcontroller programming and diagnostics toolkit"
+
+[dependencies]
+dirs = "7"
+portable-pty = "0.9"
+probe-rs = "0.32"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serialport = "4.10.1"
+slint = { version = "~1.19.0", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-femtovg",
+    "unstable-winit-030"
+] }
+slint-term = "=0.1.0-alpha.3"
+
+[build-dependencies]
+slint-build = "~1.19.0"

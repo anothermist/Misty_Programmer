@@ -1,0 +1,779 @@
+import { TerminalView } from "@slint-term/terminal.slint";
+import { Button, ListView, TextEdit, Switch, ComboBox, LineEdit } from "std-widgets.slint";
+
+export struct UsbDevice {
+    address: string,
+    usb-id: string,
+    version: string,
+    speed: string,
+    manufacturer: string,
+    product: string,
+    fast-link: bool,
+}
+
+export struct Programmer {
+    name: string,
+    usb-id: string,
+    address: string,
+    serial: string,
+    backend: string,
+}
+
+export struct SerialTab {
+    index: int,
+    name: string,
+}
+
+export component MainWindow inherits Window {
+    title: "Misty Programmer";
+    in property <string> app-version;
+    callback contact-url() -> string;
+    icon: root.selected-icon;
+    property <image> selected-icon: root.general-app-icon == 0 ? @image-url("assets/icons/mono-light.svg") : root.general-app-icon == 1 ? @image-url("assets/icons/mono-dark.svg") : root.general-app-icon == 3 ? @image-url("assets/icons/blue.svg") : root.general-app-icon == 4 ? @image-url("assets/icons/indigo.svg") : root.general-app-icon == 5 ? @image-url("assets/icons/cyan.svg") : root.general-app-icon == 6 ? @image-url("assets/icons/teal.svg") : root.general-app-icon == 7 ? @image-url("assets/icons/green.svg") : root.general-app-icon == 8 ? @image-url("assets/icons/lime.svg") : root.general-app-icon == 9 ? @image-url("assets/icons/yellow.svg") : root.general-app-icon == 10 ? @image-url("assets/icons/orange.svg") : root.general-app-icon == 11 ? @image-url("assets/icons/red.svg") : root.general-app-icon == 12 ? @image-url("assets/icons/pink.svg") : root.general-app-icon == 13 ? @image-url("assets/icons/brown.svg") : root.general-app-icon == 14 ? @image-url("assets/icons/slate.svg") : @image-url("assets/icons/purple.svg");
+
+    in-out property <bool> general-sounds: true;
+    in-out property <bool> general-key-sounds: true;
+    in-out property <int> general-key-sound: 1;
+    callback play-key-sound();
+    in-out property <int> general-sound: 0;
+    in-out property <int> general-app-icon: 2;
+    in property <string> general-status;
+
+    callback save-general();
+    callback test-sound(bool);
+    preferred-width: 1880px;
+    preferred-height: 980px;
+
+    in-out property <int> active-tab: 0;
+
+
+    in property <[image]> terminal-bands;
+    in property <string> terminal-error;
+    in property <bool> terminal-ready;
+
+    in property <float> terminal-cell-w: 10;
+    in property <float> terminal-cell-h: 22;
+
+    in-out property <float> terminal-view-width: 1200;
+    in-out property <float> terminal-view-height: 800;
+
+    callback terminal-action(string);
+
+    in property <[SerialTab]> serial-ports;
+    in property <[string]> serial-choices;
+    in property <[string]> serial-baud-rates;
+    in property <int> serial-active-index;
+    in property <string> serial-status;
+    in property <bool> serial-connected;
+    in property <bool> serial-assigned;
+    in property <bool> serial-busy;
+    in property <string> serial-log;
+
+    in-out property <bool> serial-wanted;
+    in-out property <int> serial-choice-index;
+    in-out property <string> serial-draft;
+    in-out property <int> serial-baud-index: 16;
+    in-out property <string> serial-command;
+
+    callback serial-select(int);
+    callback serial-pick(string);
+    callback serial-toggle(bool);
+    callback serial-baud-changed(int);
+    callback serial-send(string) -> bool;
+    callback serial-clear();
+
+    in property <[Programmer]> programmers;
+    in property <string> scan-status: "Scanning USB devices...";
+    in property <string> usb-report;
+    in property <[UsbDevice]> usb-devices;
+    property <string> usb-selected: "";
+    in-out property <string> probe-report;
+    property <string> programmer-selected;
+    in-out property <int> programmer-generation: 0;
+    property <Programmer> programmer-used;
+    in-out property <string> programmer-command;
+    in property <[string]> programmer-history: ["Last Commands"];
+
+    in property <bool> inspect-busy: false;
+    callback programmer-run(Programmer, string);
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            height: 40px;
+
+            for tab[i] in ["Terminal", "Serial Ports", "Programmers", "USB Devices", "Settings", "About"]: Button {
+                text: tab;
+                preferred-width: 120px;
+                min-width: 90px;
+                horizontal-stretch: 1;
+                primary: root.active-tab == i;
+                clicked => { root.play-key-sound();
+                    root.active-tab = i;
+                }
+            }
+        }
+
+
+
+
+        
+        
+
+if root.active-tab == 0: VerticalLayout {
+    spacing: 8px;
+
+    Rectangle {
+        vertical-stretch: 1;
+        background: #000000;
+        clip: true;
+
+        changed width => {
+            root.terminal-view-width = self.width / 1px;
+        }
+
+        changed height => {
+            root.terminal-view-height = self.height / 1px;
+        }
+
+        TerminalView {
+            width: parent.width;
+            height: parent.height;
+            bands: root.terminal-bands;
+            cell-width: root.terminal-cell-w * 1px;
+            line-height: root.terminal-cell-h * 1px;
+        }
+
+        Text {
+            text: root.terminal-error;
+            visible: root.terminal-error != "";
+            color: #ff5f56;
+            x: 12px;
+            y: 12px;
+        }
+    }
+
+    HorizontalLayout {
+        height: 40px;
+        spacing: 8px;
+
+        Button {
+            text: "Paste";
+            horizontal-stretch: 1;
+            enabled: root.terminal-ready;
+
+            clicked => {
+                root.play-key-sound();
+                root.terminal-action("paste");
+            }
+        }
+
+        Button {
+            text: "Clear";
+            horizontal-stretch: 1;
+            enabled: root.terminal-ready;
+
+            clicked => {
+                root.play-key-sound();
+                root.terminal-action("clear");
+            }
+        }
+
+        Button {
+            text: "Ctrl+C";
+            horizontal-stretch: 1;
+            enabled: root.terminal-ready;
+
+            clicked => {
+                root.play-key-sound();
+                root.terminal-action("interrupt");
+            }
+        }
+
+        Button {
+            text: "Ctrl+D";
+            horizontal-stretch: 1;
+            enabled: root.terminal-ready;
+
+            clicked => {
+                root.play-key-sound();
+                root.terminal-action("eof");
+            }
+        }
+
+        Button {
+            text: "Esc";
+            horizontal-stretch: 1;
+            enabled: root.terminal-ready;
+
+            clicked => {
+                root.play-key-sound();
+                root.terminal-action("escape");
+            }
+        }
+
+        Button {
+            text: "Tab";
+            horizontal-stretch: 1;
+            enabled: root.terminal-ready;
+
+            clicked => {
+                root.play-key-sound();
+                root.terminal-action("tab");
+            }
+        }
+
+        Button {
+            text: "Quit";
+            horizontal-stretch: 1;
+            enabled: root.terminal-ready;
+
+            clicked => {
+                root.play-key-sound();
+                root.terminal-action("quit");
+            }
+        }
+
+    }
+}
+
+
+
+        if root.active-tab == 1: VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                height: 40px;
+                spacing: 8px;
+
+                for port in root.serial-ports: Button {
+                    text: port.name;
+                    preferred-width: 120px;
+                    min-width: 90px;
+                    horizontal-stretch: 1;
+                    primary: root.serial-active-index == port.index;
+
+                    clicked => {
+                        root.play-key-sound();
+                        root.serial-select(port.index);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                height: 36px;
+
+                ComboBox {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    model: root.serial-choices;
+                    current-index <=> root.serial-choice-index;
+                    enabled: !root.serial-wanted && !root.serial-busy;
+
+                    selected(value) => {
+                        root.play-key-sound();
+                        root.serial-pick(value);
+                    }
+                }
+
+                LineEdit {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    text <=> root.serial-draft;
+                    placeholder-text: "Enter serial port path";
+                    enabled: !root.serial-wanted && !root.serial-busy;
+
+                    accepted(value) => {
+                        if value != "" && !root.serial-wanted {
+                            root.play-key-sound();
+                            root.serial-toggle(true);
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.serial-status;
+                    horizontal-stretch: 0;
+                    font-size: 20px;
+                    font-weight: 600;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    color: root.serial-connected ? #33d17a :
+                        root.serial-wanted ? #e5a50a : #ff5f56;
+                }
+
+                Text {
+                    text: "Connect";
+                    vertical-alignment: center;
+                }
+
+                Switch {
+                    checked <=> root.serial-wanted;
+                    enabled: (root.serial-draft != "" || root.serial-wanted) && !root.serial-busy;
+
+                    toggled => {
+                        root.play-key-sound();
+                        root.serial-toggle(root.serial-wanted);
+                    }
+                }
+
+                ComboBox {
+                    width: 150px;
+                    model: root.serial-baud-rates;
+                    current-index <=> root.serial-baud-index;
+                    enabled: !root.serial-wanted && !root.serial-busy;
+
+                    selected(value) => {
+                        root.play-key-sound();
+                        root.serial-baud-changed(root.serial-baud-index);
+                    }
+                }
+            }
+
+            TextEdit {
+                text: root.serial-log;
+                read-only: true;
+                vertical-stretch: 1;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                LineEdit {
+                    text <=> root.serial-command;
+                    placeholder-text: "Enter command";
+                    horizontal-stretch: 1;
+
+                    accepted(value) => {
+                        if root.serial-connected && value != "" {
+                            root.play-key-sound();
+                            if root.serial-send(value) {
+                                root.serial-command = "";
+                            }
+                        }
+                    }
+                }
+
+                Button {
+                    text: "Send";
+                    width: 80px;
+                    enabled: root.serial-connected && root.serial-command != "";
+
+                    clicked => {
+                        root.play-key-sound();
+                        if root.serial-send(root.serial-command) {
+                            root.serial-command = "";
+                        }
+                    }
+                }
+
+                Button {
+                    text: "Clear";
+                    width: 80px;
+
+                    clicked => {
+                        root.play-key-sound();
+                        root.serial-clear();
+                    }
+                }
+            }
+        }
+
+
+        
+if root.active-tab == 2: VerticalLayout {
+    padding: 24px;
+    spacing: 8px;
+
+    HorizontalLayout {
+        height: 36px;
+        spacing: 12px;
+        Text { text: "Programmer"; width: 280px; vertical-alignment: center; overflow: elide; }
+Text { text: "Backend"; width: 150px; vertical-alignment: center; overflow: elide; }
+Text { text: "USB ID"; width: 120px; vertical-alignment: center; overflow: elide; }
+Text { text: "USB address"; width: 120px; vertical-alignment: center; overflow: elide; }
+Text { text: "Serial number"; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+    }
+
+    ListView {
+        height: min(6, max(1, root.programmers.length)) * 44px;
+        vertical-stretch: 0;
+
+        for device in root.programmers: Rectangle {
+            height: 44px;
+            border-radius: 4px;
+
+            property <string> device-key:
+                device.address + ":" + device.usb-id + ":" + device.serial;
+
+            background: root.programmer-selected == self.device-key
+                ? #9141ac55
+                : programmer-hover.has-hover ? #80808022 : transparent;
+
+            HorizontalLayout {
+                width: parent.width;
+                height: parent.height;
+                spacing: 12px;
+                Text { text: device.name; width: 280px; vertical-alignment: center; overflow: elide; }
+Text { text: device.backend; width: 150px; vertical-alignment: center; overflow: elide; }
+Text { text: device.usb-id; width: 120px; vertical-alignment: center; overflow: elide; }
+Text { text: device.address; width: 120px; vertical-alignment: center; overflow: elide; }
+Text { text: device.serial; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+            }
+
+            programmer-hover := TouchArea {
+                width: parent.width;
+                height: parent.height;
+
+                clicked => {
+                    root.play-key-sound();
+                    
+                    if root.programmer-selected !=
+                        device.address + ":" + device.usb-id + ":" + device.serial {
+                        root.probe-report = "";
+                        root.programmer-generation += 1;
+                    }
+
+                    root.programmer-used = device;
+                    root.programmer-selected =
+                        device.address + ":" + device.usb-id + ":" + device.serial;
+                }
+            }
+        }
+    }
+
+    TextEdit {
+        text: root.probe-report;
+        read-only: true;
+        vertical-stretch: 1;
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        ComboBox {
+            width: 280px;
+            model: root.programmer-history;
+            current-index: 0;
+            enabled: !root.inspect-busy;
+
+            selected(value) => {
+                root.play-key-sound();
+
+                if value != "Last Commands" {
+                    root.programmer-command = value;
+                }
+
+                self.current-index = 0;
+            }
+        }
+
+        LineEdit {
+            text <=> root.programmer-command;
+            horizontal-stretch: 1;
+
+            placeholder-text: root.programmer-used.name == ""
+                ? "Select a programmer"
+                : "Enter command - " + root.programmer-used.name;
+
+            accepted(value) => {
+                if value != "" && !root.inspect-busy
+                    && root.programmer-selected != "" {
+                    root.play-key-sound();
+                    root.programmer-run(root.programmer-used, value);
+                    root.programmer-command = "";
+                }
+            }
+        }
+
+        Button {
+            text: "Run";
+            width: 80px;
+            enabled: !root.inspect-busy
+                && root.programmer-command != ""
+                && root.programmer-selected != "";
+
+            clicked => {
+                root.play-key-sound();
+                root.programmer-run(
+                    root.programmer-used,
+                    root.programmer-command
+                );
+                root.programmer-command = "";
+            }
+        }
+
+        Button {
+            text: "Info";
+            width: 80px;
+            enabled: !root.inspect-busy
+                && root.programmer-selected != "";
+
+            clicked => {
+                root.play-key-sound();
+                root.programmer-run(root.programmer-used, "inspect");
+            }
+        }
+
+        Button {
+            text: "Clear";
+            width: 80px;
+            enabled: !root.inspect-busy;
+
+            clicked => {
+                root.play-key-sound();
+                root.probe-report = "";
+            }
+        }
+    }
+}
+
+
+
+
+
+
+        if root.active-tab == 5: VerticalLayout {
+                
+                
+                padding: 32px;
+                spacing: 16px;
+
+                Text {
+                    text: "Misty Programmer";
+                    font-size: 32px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: "Version " + root.app-version;
+                    horizontal-alignment: center;
+                    font-size: 18px;
+                }
+
+                Text {
+                    text: "Project";
+                    font-size: 22px;
+                    font-weight: 600;
+                 horizontal-alignment: center; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Button {
+                        text: "Homepage";
+                        enabled: false;
+                    }
+
+                    Button {
+                        text: "Email";
+                        clicked => { root.play-key-sound();
+                            Platform.open-url(root.contact-url());
+                        }
+                    }
+
+                    Button {
+                        text: "GitHub"; enabled: false;
+                    }
+
+                    Button {
+                        text: "Report an issue"; enabled: false;
+                    }
+                }
+
+                Text {
+                    text: "Technologies";
+                    font-size: 22px;
+                    font-weight: 600;
+                 horizontal-alignment: center; }
+
+                Text { text: "Rust / Slint / probe-rs";  horizontal-alignment: center; }
+                Text { text: "STM32 / AVR / ESP32";  horizontal-alignment: center; }
+                Text { text: "SWD / JTAG / ISP / UART";  horizontal-alignment: center; }
+
+                Rectangle { height: 32px; }
+
+                Text {
+                    text: "Support development";
+                    font-size: 22px;
+                    font-weight: 600;
+                 horizontal-alignment: center; }
+
+                Text {
+                    text: "If Misty Programmer makes your life better and you'd like to see it grow, consider supporting its development.";
+                    wrap: word-wrap;
+                 horizontal-alignment: center; }
+
+                Text {
+                    text: "Bitcoin (BTC)";
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: @image-url("assets/bitcoin-donations.png");
+                        width: 160px;
+                        height: 160px;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+
+                    btc-address := LineEdit {
+                        text: "bc1qaehy6fm3aap47r084g5ctd35cjxu3jr8fgced5";
+                        read-only: true;
+                        width: 460px;
+                    }
+
+                    Button {
+                        text: "Copy address";
+                        clicked => { root.play-key-sound();
+                            btc-address.select-all();
+                            btc-address.copy();
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                Text {
+                    text: "Built with love and Rust. Designed by Misty.";
+                    horizontal-alignment: center;
+                }
+            }
+
+        if root.active-tab == 4: HorizontalLayout {
+            padding: 24px;
+            alignment: start;
+
+            VerticalLayout {
+                preferred-width: 560px;
+                max-width: 560px;
+                spacing: 16px;
+
+                Text {
+                    text: "General";
+                    font-size: 24px;
+                    font-weight: 600;
+                }
+
+                
+                    
+                    Text { text: "Sound feedback"; font-size: 18px; font-weight: 600; }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Button press"; vertical-alignment: center; horizontal-stretch: 1; }
+                        Switch { checked <=> root.general-key-sounds; toggled => { root.play-key-sound(); root.save-general(); } }
+                        ComboBox {
+                            width: 150px;
+                            model: ["Default", "Click", "Chime"];
+                            current-index <=> root.general-key-sound;
+                            selected(value) => { root.play-key-sound(); root.save-general(); }
+                        }
+                        Button { text: "Test"; width: 80px; clicked => { root.test-sound(true); } }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Action completed"; vertical-alignment: center; horizontal-stretch: 1; }
+                        Switch { checked <=> root.general-sounds; toggled => { root.play-key-sound(); root.save-general(); } }
+                        ComboBox {
+                            width: 150px;
+                            model: ["Default", "Click", "Chime"];
+                            current-index <=> root.general-sound;
+                            selected(value) => { root.play-key-sound(); root.save-general(); }
+                        }
+                        Button { text: "Test"; width: 80px; clicked => { root.test-sound(false); } }
+                    }
+
+                    Rectangle { height: 16px; }
+
+                    Text { text: "Appearance"; font-size: 18px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Icon style"; vertical-alignment: center; horizontal-stretch: 1; }
+                        Image { width: 28px; height: 28px; source: root.general-app-icon == 0 ? @image-url("assets/icons/mono-light.svg") : root.general-app-icon == 1 ? @image-url("assets/icons/mono-dark.svg") : root.general-app-icon == 3 ? @image-url("assets/icons/blue.svg") : root.general-app-icon == 4 ? @image-url("assets/icons/indigo.svg") : root.general-app-icon == 5 ? @image-url("assets/icons/cyan.svg") : root.general-app-icon == 6 ? @image-url("assets/icons/teal.svg") : root.general-app-icon == 7 ? @image-url("assets/icons/green.svg") : root.general-app-icon == 8 ? @image-url("assets/icons/lime.svg") : root.general-app-icon == 9 ? @image-url("assets/icons/yellow.svg") : root.general-app-icon == 10 ? @image-url("assets/icons/orange.svg") : root.general-app-icon == 11 ? @image-url("assets/icons/red.svg") : root.general-app-icon == 12 ? @image-url("assets/icons/pink.svg") : root.general-app-icon == 13 ? @image-url("assets/icons/brown.svg") : root.general-app-icon == 14 ? @image-url("assets/icons/slate.svg") : @image-url("assets/icons/purple.svg"); }
+                        ComboBox {
+                            width: 190px;
+                            model: ["Monochrome Light", "Monochrome Dark", "Purple", "Blue", "Indigo", "Cyan", "Teal", "Green", "Lime", "Yellow", "Orange", "Red", "Pink", "Brown", "Slate"];
+                            current-index <=> root.general-app-icon;
+                            selected(value) => { root.play-key-sound(); root.save-general(); }
+                        }
+                    }
+                    Text { text: root.general-status; visible: root.general-status != ""; wrap: word-wrap; }
+
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+
+        
+if root.active-tab == 3: VerticalLayout {
+    padding: 24px;
+    spacing: 8px;
+
+    HorizontalLayout {
+        height: 36px;
+        spacing: 12px;
+        Text { text: "USB address"; width: 120px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+Text { text: "USB ID"; width: 120px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+Text { text: "USB version"; width: 120px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+Text { text: "Link speed"; width: 220px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+Text { text: "Manufacturer"; width: 300px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+Text { text: "Device"; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; font-weight: 600; vertical-alignment: center; overflow: elide; }
+    }
+
+    ListView {
+        vertical-stretch: 1;
+
+        for device in root.usb-devices: Rectangle {
+        height: 30px;
+        border-radius: 4px;
+
+        property <string> device-key: device.address + ":" + device.usb-id;
+
+        background: root.usb-selected == self.device-key ? #9141ac55 :
+            usb-hover.has-hover ? #80808022 : transparent;
+
+        HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            spacing: 12px;
+            Text { text: device.address; width: 120px;  vertical-alignment: center; overflow: elide; }
+Text { text: device.usb-id; width: 120px;  vertical-alignment: center; overflow: elide; }
+Text { text: device.version; width: 120px;  vertical-alignment: center; overflow: elide; }
+Text { text: device.speed; width: 220px;   vertical-alignment: center; overflow: elide; }
+Text { text: device.manufacturer; width: 300px;  vertical-alignment: center; overflow: elide; }
+Text { text: device.product; min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;  vertical-alignment: center; overflow: elide; }
+        }
+
+        usb-hover := TouchArea {
+            clicked => {
+                root.play-key-sound();
+                root.usb-selected =
+                    root.usb-selected == device.address + ":" + device.usb-id
+                    ? "" : device.address + ":" + device.usb-id;
+            }
+        }
+    }
+
+    }
+}
+
+    }
+}
